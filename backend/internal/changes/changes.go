@@ -60,11 +60,11 @@ func lessonKey(l domain.Lesson) string {
 // window returns the days both snapshots cover. Anything outside is reported
 // by the window moving, not by a change in WebUntis: the overview window slides
 // forward every day, so an exam or homework entering it at the far edge is not
-// new. Undated homework cannot be placed and is always considered.
+// new. An undated entry is outside; diffHomework makes its own exception.
 func window(old, cur *domain.Snapshot) func(string) bool {
 	from := max(old.Meta.From, cur.Meta.From)
 	to := min(old.Meta.To, cur.Meta.To)
-	return func(d string) bool { return d == "" || (d >= from && d <= to) }
+	return func(d string) bool { return d >= from && d <= to }
 }
 
 func diffLessons(inBoth func(string) bool, old, cur *domain.Snapshot) []Change {
@@ -136,7 +136,12 @@ func diffExams(inBoth func(string) bool, old, cur *domain.Snapshot) []Change {
 // diffHomework compares homework by the lesson it was given in, which is the
 // day the CLI selects it by (the window is passed to /homeworks/lessons, not
 // used as a due-date filter). Filtering on the due date instead would miss
-// homework given today and due after the window ends.
+// homework given today and due after the window ends. Undated homework cannot
+// be placed and is always compared.
+//
+// This assumes the default selection. With --homework in the CLI's extra
+// arguments the CLI selects by due date, and homework due on a day that just
+// came into view is reported as new.
 func diffHomework(inBoth func(string) bool, old, cur *domain.Snapshot) []Change {
 	before := map[string]bool{}
 	for _, h := range old.Homework {
@@ -144,7 +149,7 @@ func diffHomework(inBoth func(string) bool, old, cur *domain.Snapshot) []Change 
 	}
 	var out []Change
 	for _, h := range cur.Homework {
-		if !before[h.ID] && inBoth(h.Date) {
+		if !before[h.ID] && (h.Date == "" || inBoth(h.Date)) {
 			out = append(out, Change{Kind: HomeworkAdded, Date: h.DueDate, Subject: shorts(h.Subjects), Detail: h.Text, Ref: h.ID})
 		}
 	}

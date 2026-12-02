@@ -97,6 +97,20 @@ func TestSlidingWindowDoesNotAddExamsOrHomework(t *testing.T) {
 	}
 }
 
+func TestOnlyUndatedHomeworkIsAlwaysCompared(t *testing.T) {
+	old := &domain.Snapshot{Meta: domain.Meta{From: "2026-10-01", To: "2026-10-31"},
+		Lessons: []domain.Lesson{{ID: "l1", Start: "08:00", Subjects: []domain.Element{{Short: "MATH"}}}},
+		Exams:   []domain.Exam{{ID: "1", Name: "T", Subjects: []domain.Element{{Short: "MATH"}}}},
+	}
+	cur := &domain.Snapshot{Meta: old.Meta,
+		Homework: []domain.Homework{{ID: "h1", Text: "Read"}},
+	}
+	got := Diff(old, cur)
+	if len(got) != 1 || got[0].Kind != HomeworkAdded {
+		t.Errorf("want only the undated homework, got %+v", got)
+	}
+}
+
 func TestExamsHomeworkMessages(t *testing.T) {
 	old := &domain.Snapshot{Meta: domain.Meta{From: "2026-10-01", To: "2026-10-31"},
 		Exams:    []domain.Exam{{ID: "1", Date: "2026-10-09", Name: "Test", Subjects: []domain.Element{{Short: "MATH"}}}},
