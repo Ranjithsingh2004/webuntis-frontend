@@ -118,16 +118,64 @@ func diffExams(inBoth func(string) bool, old, cur *domain.Snapshot) []Change {
 		before[key(e)] = true
 	}
 	now := map[string]bool{}
-	var out []Change
 	for _, e := range cur.Exams {
 		now[key(e)] = true
-		if !before[key(e)] && inBoth(e.Date) {
-			out = append(out, Change{Kind: ExamAdded, Date: e.Date, Start: e.Start, Subject: shorts(e.Subjects), Detail: e.Name, Ref: e.ID})
-		}
 	}
+	var out []Change
+	var gone []domain.Exam
 	for _, e := range old.Exams {
 		if !now[key(e)] && inBoth(e.Date) {
+			gone = append(gone, e)
 			out = append(out, Change{Kind: ExamRemoved, Date: e.Date, Start: e.Start, Subject: shorts(e.Subjects), Detail: e.Name, Ref: e.ID})
+		}
+	}
+	var added, outside []domain.Exam
+	for _, e := range cur.Exams {
+		switch {
+		case before[key(e)]:
+		case inBoth(e.Date):
+			added = append(added, e)
+		default:
+			outside = append(outside, e)
+		}
+	}
+	added = append(added, moved(gone, added, outside)...)
+	for _, e := range added {
+		out = append(out, Change{Kind: ExamAdded, Date: e.Date, Start: e.Start, Subject: shorts(e.Subjects), Detail: e.Name, Ref: e.ID})
+	}
+	return out
+}
+
+// moved returns the exams outside the shared days that one of the exams gone
+// from a shared day was moved to. Such an exam did not come into view with the
+// window: without its exam-added the user would only read that it was removed.
+// Exams are paired by ID first. A fallback ID from the CLI hashes the date, so
+// a moved exam can get a new one; subject and name pair those. Each gone exam
+// pairs with at most one other, and the exams added on shared days pair
+// first: a gone exam they explain is not also moved to the edge.
+func moved(gone, shared, outside []domain.Exam) []domain.Exam {
+	cand := append(append([]domain.Exam(nil), shared...), outside...)
+	used := make([]bool, len(gone))
+	paired := make([]bool, len(cand))
+	pair := func(same func(a, b domain.Exam) bool) {
+		for i, e := range cand {
+			if paired[i] {
+				continue
+			}
+			for j, g := range gone {
+				if !used[j] && same(g, e) {
+					used[j], paired[i] = true, true
+					break
+				}
+			}
+		}
+	}
+	pair(func(a, b domain.Exam) bool { return a.ID != "" && a.ID == b.ID })
+	pair(func(a, b domain.Exam) bool { return shorts(a.Subjects) == shorts(b.Subjects) && a.Name == b.Name })
+	var out []domain.Exam
+	for i, e := range outside {
+		if paired[len(shared)+i] {
+			out = append(out, e)
 		}
 	}
 	return out
