@@ -92,8 +92,10 @@ export class Display {
     const entries = this.settings.get<string[]>("filters.subjects", []);
     if (mode === "none" || !entries.length) return true;
     const hit = shown.some((s) => entries.some((e) => matchesEntry(s, e)));
-    // Like `untis --only/--except`: events have no subject, so --only
-    // hides them and --except keeps them.
+    // Events have no subject, so "only" hides them and "except" keeps them,
+    // as `untis --only/--except` does. Unlike the CLI, removed subjects are
+    // skipped when a lesson still has an active one: for [REL REMOVED, MATH]
+    // "only REL" drops the lesson and "except REL" keeps it.
     return mode === "only" ? hit : !hit;
   }
 
